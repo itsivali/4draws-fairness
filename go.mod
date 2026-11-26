@@ -1,4 +1,4 @@
-module github.com/itsivali/tajirika-fairness
+module github.com/itsivali/4draws-fairness
 
 go 1.26.8
 

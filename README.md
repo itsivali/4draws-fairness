@@ -8,7 +8,7 @@ re-implements the protocol from the document, which is the point.
 ## Install
 
 ```sh
-go install github.com/itsivali/tajirika-fairness/cmd/verifier@latest
+go install github.com/itsivali/4draws-fairness/cmd/verifier@latest
 ```
 
 or clone and `go run ./cmd/verifier …`.
