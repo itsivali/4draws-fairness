@@ -1,6 +1,6 @@
-# The Tajirika fairness protocol
+# The 4draws fairness protocol
 
-Two things are random in Tajirika: the slot a spin lands on, and the winners of a draw. Both are decided by inputs
+Two things are random in 4draws: the slot a spin lands on, and the winners of a draw. Both are decided by inputs
 that are fixed, and partly published, before the outcome can be known, so that anyone can recompute the result
 afterwards. This document is the specification; `cmd/verifier` implements it independently of the platform.
 
@@ -112,4 +112,4 @@ winner is the algorithm's pick in rank order. Any discrepancy is reported as `MI
 ## 3. Reporting a problem
 
 If the verifier reports a mismatch on a real spin or draw, keep the inputs (the certificate, the hash, the seeds)
-and raise it with Tajirika and, if you wish, the regulator. The inputs are enough for anyone to reproduce the check.
+and raise it with 4draws and, if you wish, the regulator. The inputs are enough for anyone to reproduce the check.

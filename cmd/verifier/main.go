@@ -1,4 +1,4 @@
-// Command verifier checks Tajirika's provably fair spins and draws without trusting the server's code. It
+// Command verifier checks 4draws' provably fair spins and draws without trusting the server's code. It
 // re-implements the specification in PROTOCOL.md and shares no code with the platform.
 //
 // Spins: after a seed chain is rotated, give it the revealed server seed, the commitment shown before the spins, the
