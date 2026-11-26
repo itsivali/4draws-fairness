@@ -1,6 +1,6 @@
-# Tajirika fairness
+# 4draws fairness
 
-[Tajirika](https://tajirika.co.ke) is an M-Pesa lottery for Kenya. This repository is the public half of its fairness
+[4draws](https://4draws.co.ke) is an M-Pesa lottery for Kenya. This repository is the public half of its fairness
 story: the **protocol** every spin and draw follows ([PROTOCOL.md](PROTOCOL.md)) and a **verifier** that checks real
 spins and draws against it, using only what the platform publishes. The verifier shares no code with the platform; it
 re-implements the protocol from the document, which is the point.
@@ -32,8 +32,8 @@ showed. `-slots` and `-lucky` are the odds version recorded on each spin (the ap
 Every conducted draw publishes a certificate and its hash:
 
 ```sh
-curl -s https://api.tajirika.co.ke/v1/draws/<id> | python3 -m json.tool       # certificate_hash, drand round, results
-curl -s https://api.tajirika.co.ke/v1/draws/<id>/certificate -o cert.json    # the exact bytes that were hashed
+curl -s https://api.4draws.co.ke/v1/draws/<id> | python3 -m json.tool       # certificate_hash, drand round, results
+curl -s https://api.4draws.co.ke/v1/draws/<id>/certificate -o cert.json    # the exact bytes that were hashed
 verifier draw -certificate cert.json -hash <certificate_hash>
 ```
 
