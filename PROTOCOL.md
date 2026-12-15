@@ -1,115 +1,130 @@
-# The 4draws fairness protocol
+# The 4draws draw protocol
 
-Two things are random in 4draws: the slot a spin lands on, and the winners of a draw. Both are decided by inputs
-that are fixed, and partly published, before the outcome can be known, so that anyone can recompute the result
-afterwards. This document is the specification; `cmd/verifier` implements it independently of the platform.
+This is what every 4draws draw follows, stated so that anyone can check a draw without trusting the platform's code.
+The verifier in this repository implements it from this document alone. Earlier versions of this protocol described
+a spinning wheel and per-player periods; the wheel is gone (December 2026) and those draws are no longer run.
 
-## 1. Spins
+## 1. Tickets and entries
 
-A player has a **seed chain**:
+A ticket costs a fixed price and is one entry in four draws: the day, the week (Monday to Sunday), the calendar month
+and the calendar quarter in which it was bought, Nairobi time. Each ticket has a permanent **ticket number**
+(`XXXX-XXXX-XXXX`) and, in each draw it is in, a **draw-entry number**. A refunded ticket leaves its draws.
 
-- a **server seed**: 32 random bytes, kept secret until the chain is rotated, and shown up front only as its
-  **commitment**, the lower-case hex SHA-256 of the seed bytes;
-- a **client seed**: 1 to 64 letters, digits, `-` or `_`, chosen by the player (the app gives a default);
-- a **nonce**: starts at 0 and increases by one with every spin on the chain.
+Each draw has a **selection method**, fixed when the draw opens and never changed:
 
-Each spin also records its **odds version**: the slot count *n* (2 to 65536) and the number of **lucky slots** *k*
-(1 to *n*−1); slots `0 … k−1` are lucky.
+- **digital** (`drand`): the winners come from a sealed company seed and a public randomness beacon (section 2);
+- **physical**: a presenter draws printed slips, one per entry, from a drum, and two officials record each (section 3).
 
-The slot of a spin is derived from the chain:
+The jackpot figures are fixed when a draw closes: its **pool base** (the jackpot as it stands, less what was added
+after the cut-off), the **prize fund** = `floor(pool_base × payout_bps / 10000)` and the **company share** =
+`floor(pool_base × company_bps / 10000)`; what neither takes stays in the jackpot. The prize fund is split by the
+rule's **weights** (for example 75/50/25): each part `floor(fund × w / Σw)`, then the shillings left over one each to
+the parts with the largest remainders (ties to the better rank); ranks worth nothing are dropped. **One prize per
+player per draw**: a player who already holds a prize in a draw cannot win another in it.
 
-```
-for round = 0, 1, 2, …:
-    mac = HMAC-SHA256(key = server seed bytes,
-                      message = client seed + ":" + nonce + ":" + round)     # decimal numbers, ASCII
-    for each of the 8 big-endian 32-bit words w of mac, in order:
-        if w < 2^32 − (2^32 mod n):  the slot is w mod n          # done
-```
+Two different officials approve every draw's result before it stands. Certificates name winning **entries** and
+ticket numbers, never players.
 
-Words at or above the limit are rejected and the next word (or the next round) is tried, so every slot is exactly
-equally likely: there is no modulo bias.
+## 2. Digital draws
 
-When the chain is **rotated** the server seed is revealed. Anyone can then check that its SHA-256 is the commitment
-that was shown before the spins, and recompute every slot. A commitment cannot be changed after the fact, and the
-server cannot pick a seed that favours it without knowing the client seed and nonces in advance of committing.
+### 2.1 Close
 
-## 2. Draws
-
-A draw covers a period (daily, and the player's own weekly, monthly and quarterly periods) and runs in stages that
-each fix something the next stage depends on.
-
-### 2.1 Freeze
-
-At the end of the period the draw is **frozen**:
-
-- the **entry list** is fixed: every paid play in the period becomes one numbered entry, `1 … N`, in order;
-- the **entry list hash** is published: the SHA-256 of the list written as one line per entry,
-  `entry_no|user_id|play_date|ticket_id` followed by a newline (`\n`), in entry order;
-- a **draw seed** (32 random bytes) is generated and only its commitment, the SHA-256 of the seed, is published;
-- the **beacon round** is fixed: the drand *quicknet* round that will be published at 09:00 Nairobi time the next
-  morning (`drand_round_at`).
-
-Two different officials must sign the frozen draw before that round is published. A draw not signed in time is
-voided and re-run against the next 09:00 round.
+When the period ends the draw is closed: its paid tickets are numbered `1 … N` in purchase order and the **entry list
+hash** is published, the SHA-256 of the lines `entry_no|ticket_number|ticket_id|user_id`, each followed by `\n`, in
+entry order. A **draw seed** (32 random bytes) is generated and only its commitment, `SHA-256(seed)`, is published.
+The **beacon round** is fixed: the drand quicknet round published at 09:00 Nairobi time the next morning. Two
+officials sign the closed draw before that round; a draw not signed in time is voided and re-run.
 
 ### 2.2 The beacon
 
 The randomness comes from [drand](https://drand.love)'s quicknet chain (chain hash
-`52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971`), a public, unbiased, unpredictable beacon
-produced by a network of independent operators. For round *r*:
-
-- the **signature** is a BLS signature on BLS12-381 G1 of `SHA-256(r as 8 big-endian bytes)`, verifiable against the
-  chain's public key on G2, which the verifier pins and never takes from the certificate;
-- the **randomness** is `SHA-256(signature)`.
-
-Nobody, the platform included, knows the beacon before the round is published, and nobody can alter it afterwards.
+`52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971`). For round *r* the signature is a BLS signature
+on BLS12-381 G1 of `SHA-256(r as 8 big-endian bytes)`, checked against the chain's public key on G2, which the
+verifier pins and never takes from the certificate; the randomness is `SHA-256(signature)`.
 
 ### 2.3 The picks
 
-Once the beacon exists, the draw is **conducted**. The pick key is
-
 ```
 key = SHA-256(randomness bytes || draw seed bytes || entry list hash bytes || draw id as ASCII)
-```
 
-and pick number *i* (from 0) over *N* entries is
-
-```
-for round = 0, 1, 2, …:
+pick i (from 0) over N entries:
+  for round = 0, 1, 2, …:
     mac = HMAC-SHA256(key, "pick:" + i + ":" + round)                       # decimal numbers, ASCII
     for each of the 4 big-endian 64-bit words w of mac, in order:
-        if w ≤ 2^64 − 1 − (2^64 mod N):  the pick is entry (w mod N) + 1   # done
+      if w < 2^64 − (2^64 mod N):  the pick is entry (w mod N) + 1          # done
 ```
 
-Prizes are awarded in rank order: rank 1 goes to pick 0's entry, and each following rank to the next pick whose
-entry belongs to a player who has **not already won** in this draw; picks landing on a player who already won are
-skipped.
+Rank 1 goes to pick 0's entry, each following rank to the next pick whose entry belongs to a player who has not won
+in this draw; picks on a player who already won are skipped.
 
-### 2.4 Money
+### 2.4 The certificate
 
-The **pool** is the period's stakes multiplied by the published `pool_share` (a decimal with at most five places),
-rounded as the certificate's `rounding` says (`down`, `up` or `half_up`), in whole shillings. Each prize is the pool
-multiplied by its rank's `share`, rounded the same way. The prizes never exceed the pool.
+A JSON document: the draw, its entries count and entry list hash, the seed commitment and the revealed seed, the
+beacon and chain hash, the pool rule (version, payout and company basis points, weights), the pool base, prize fund
+and company share, and the prizes (rank, weight, amount, winning entry number and ticket number). Its SHA-256 is the
+draw's `certificate_hash`. `verifier draw` checks the hash, the beacon, the seed, the money and that each winner is
+the algorithm's pick; with the entry list (`-entries`, given to the regulator) also that no player won twice.
 
-### 2.5 The certificate
+## 3. Physical draws
 
-The conducted draw is written as a **certificate**, a JSON document holding the draw id, the number of entries and
-the entry list hash, the seed commitment and the revealed seed, the beacon (round, signature, randomness) and chain
-hash, the stakes, pool share, pool, rounding, and the prizes (rank, share, amount, winning entry number). Its SHA-256
-is the draw's `certificate_hash`, published with the results. Two officials review the certificate and approve the
-draw before any prize is paid; a certificate cannot be changed afterwards without changing its hash.
+### 3.1 The manifest
 
-Certificates name winning **entries**, not players. The entry list itself is not public, so players stay private; it
-is given to the regulator, who can check with it that no player won twice and that every skipped pick landed on a
-player who had already won. Players see their own entries and prizes in the app.
+Each ticket in a physical draw takes its draw-entry number when it is paid for, from a counter for its period: never
+reused, never renumbered (a refunded ticket leaves a gap). When the period ends the draw is closed and its
+**manifest** is fixed, in format `pm1`:
 
-### 2.6 What the verifier checks
+```
+pm1|<draw id>|<draw type>|<period start>|<period end>|<reference>|width=<w>|count=<n>
+<entry number, zero-padded to w>|<participation id>|<ticket number>|<ticket id>|<player id>|<paid at, UTC, µs>|eligible
+…one line per entry, in increasing entry-number order, each line ending in "\n"
+```
 
-Given a certificate and its hash (and optionally the entry list), `verifier draw` checks every statement above:
-the hash, the chain and the beacon signature, the seed against its commitment, the pool and prizes, and that each
-winner is the algorithm's pick in rank order. Any discrepancy is reported as `MISMATCH`.
+`w` is 6, or the digits of the largest entry number if wider (never truncated). The **manifest hash** is the SHA-256
+of those bytes. The manifest names players' ids, so it is given to the regulator and auditors, never published.
 
-## 3. Reporting a problem
+### 3.2 The slips
 
-If the verifier reports a mismatch on a real spin or draw, keep the inputs (the certificate, the hash, the seeds)
-and raise it with 4draws and, if you wish, the regulator. The inputs are enough for anyone to reproduce the check.
+The slip PDF has one slip per manifest entry, carrying `ENTRY NUMBER`, the number and the draw reference, and nothing
+about the player or the ticket. The same batch always gives the same bytes; its SHA-256 is recorded when it is
+generated and checked at every download. The paper is printed once, counted by two officials against the manifest
+(every slip once, none missing, damaged or extra), approved by an official who did not count it, folded alike and
+placed in the drum; the preparation is witnessed by a second official. A batch with a problem is revoked by two
+officials and its paper destroyed before two witnesses; a new batch is printed.
+
+### 3.3 The selections
+
+Two officials authorise the draw. Then, for each prize in turn, the presenter draws one slip and reads its number.
+One official records it; the platform checks it is an entry of the manifest not drawn before; a **different**
+official re-enters the number from the slip to confirm it. If the slip belongs to a player who already holds a prize
+in this draw, it is **set aside** (also confirmed by two officials) and another slip is drawn for the same prize. A
+mistyped record is rejected by the second official and kept as rejected. Anything else (an illegible, damaged,
+duplicated or tampered slip) holds the draw until a second official resolves it under the published draw rules; a
+cancelled draw is voided and re-run under a new manifest with the same entry numbers.
+
+### 3.4 The certificate
+
+Written when every prize is confirmed (`certificate_version: physical/v1`, `selection_method: physical_presenter`):
+the draw and its reference; the manifest (format, count, first and last numbers, width, hash); the print batch
+(reference, PDF hash, slips, slips counted, who counted, who approved); the session (location, drum, slips in the
+drum, who prepared, who witnessed); the officials' authorisations; the pool rule and figures; every selection in the
+order drawn (entry number, outcome `winner` or `set_aside`, status, rank, who recorded, who confirmed, the reason of a
+rejection); the prizes (rank, amount, entry number, ticket number); the exceptions (kind and resolution). It is
+published once two officials approve the draw; its SHA-256 is the draw's `certificate_hash`.
+
+### 3.5 What the verifier checks, and what it cannot
+
+`verifier draw` recognises a physical certificate and checks that the records agree: the certificate hash; the
+manifest (`-manifest`, the official download: its hash, header, count and range); the slip PDF (`-pdf`: its hash);
+that the batch, the count and the drum all hold the manifest's number of slips; that the batch was approved and the
+drum witnessed by a second official and the draw authorised by two; that the prize fund and company share follow
+from the pool base, and each prize from the weights; that every selection is confirmed by a second official, no
+entry is drawn twice and each prize is held once; and, with the manifest, that every number drawn is an entry, no
+player won twice and every set-aside slip belonged to a player already holding a prize.
+
+**It cannot prove how the paper was printed, counted, folded, mixed or drawn.** That rests on the witnessed
+procedure: the camera, the sealed evidence, the officials and the regulator's inspection.
+
+## 4. Reporting a problem
+
+If the verifier reports `MISMATCH` for a published draw, keep the files and the output and write to
+support@4draws.co.ke with the draw id; the regulator can also be told directly.
