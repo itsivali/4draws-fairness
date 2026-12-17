@@ -124,6 +124,26 @@ player won twice and every set-aside slip belonged to a player already holding a
 **It cannot prove how the paper was printed, counted, folded, mixed or drawn.** That rests on the witnessed
 procedure: the camera, the sealed evidence, the officials and the regulator's inspection.
 
+### 3.6 The digital fallback
+
+A physical draw also seals a draw seed at its freeze. It publishes the seed's commitment and fixes a quicknet round
+24 hours later, exactly as a digital draw does (2.1). Nobody uses or knows either unless the ceremony cannot go ahead.
+In that case, before the draw is authorised (so before any slip is drawn) and before that round, two different
+officials can each record a reason and have the draw **fall back**. The decision is permanent.
+
+A fallen-back draw is then drawn as in 2.3, with three differences:
+
+- Its entries are the frozen manifest's entries, in entry-number order. Its `entry_list_hash` is the manifest's
+  SHA-256 (3.1). Pick *i* gives a **position** `1 … N` in that order, not an entry number: a manifest's numbers have
+  gaps (refunded tickets, numbers skipped so one ticket's four numbers differ).
+- Each certified prize carries its `position` and the `entry_no` at that position: the raffle number on the ticket and
+  the slip.
+- The certificate has a `fallback` record (when, why, the manifest format) and names the fallback algorithm.
+
+`verifier draw` recognises the `fallback` record. It checks the beacon, the seed and the picks by position. Given the
+manifest (`-manifest`) it also checks the manifest's hash against `entry_list_hash`, and that each prize names the
+entry at its position. The raffle numbers players hold never change when a draw falls back.
+
 ## 4. Reporting a problem
 
 If the verifier reports `MISMATCH` for a published draw, keep the files and the output and write to
