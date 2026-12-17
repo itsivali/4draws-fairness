@@ -42,6 +42,12 @@ the manifest's hash and that every number drawn is an entry and no player won tw
 hash. **It cannot prove how the paper was handled**: that rests on the witnessed procedure, the camera and the
 regulator.
 
+**Physical draw drawn digitally instead (fallback):** when a physical draw's ceremony cannot go ahead, two officials
+can, before anything is drawn, have it drawn from the seed it sealed at its freeze and a drand round 24 hours later
+(PROTOCOL.md 3.6). Its certificate has a `fallback` record. The verifier checks it like a digital draw, by position
+over the manifest's entries. With `-manifest` it also checks the manifest's hash and that each prize names the entry at
+its position.
+
 Certificates name winning **entries** and ticket numbers, never players. Without the full entry list (digital) or the
 manifest (physical), which are not public, the verifier cannot confirm that no player won twice; it says so.
 
